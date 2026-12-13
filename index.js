@@ -1,4 +1,4 @@
-/* 小兔独立备份 2.2.0 · 仅使用当前酒馆的同源接口；只向独立备份目录写入。 */
+/* 小兔独立备份 2.3.0 · 仅使用当前酒馆的同源接口；只向独立备份目录写入。 */
 (() => {
   'use strict';
   const w=window.parent,d=w.document,key=Symbol.for('rabbit.chat.verify.v1');
@@ -80,9 +80,9 @@
       <g class="dots" fill="#326e5e" stroke="none"><path d="M7 2h10a8 8 0 0 1 0 16h-6l-6 4 1-4A8 8 0 0 1 7 2Z" fill="#f0fff8" stroke="#588e7c" stroke-width="1.6"/><circle cx="6" cy="10" r="1.7"/><circle cx="12" cy="10" r="1.7"/><circle cx="18" cy="10" r="1.7"/></g>
     </svg>
   </span></button><main id="details">
-  <div id="msg" role="status"></div><div id="auto" role="status"></div><div id="where"></div>
+  <div id="msg" role="status"></div><div id="auto" role="status"></div><small id="history"></small><div id="where"></div>
   <aside><button id="saveNow" type="button">立即备份</button><button type="button" id="copy">下载页面</button><button type="button" id="again">重新核对</button></aside>
-  <aside><select id="slot" aria-label="要取回的独立备份"><option value="latest">最新备份</option><option value="previous">上一版</option><option value="protected">替换前</option><option value="pending">待核对</option></select><button type="button" id="take">下载备份</button></aside>
+  <aside><select id="slot" aria-label="要取回的独立备份"><option value="latest">最新备份</option><option value="previous">上一版</option><option value="older">上上版</option><option value="protected">替换前</option><option value="pending">待核对</option></select><button type="button" id="take">下载备份</button></aside>
   <button type="button" id="adopt" hidden>确认用当前页面更新独立备份</button>
   <small>「下载页面」取当前内容，「下载备份」取已写入的副本。可在原角色下导入成新聊天。绿勾只表示正文核对通过。</small>
   <div id="receipt" role="status"></div></main></section>`;
@@ -96,7 +96,7 @@
     box.id='rabbit-check-settings';
     box.className='inline-drawer';
     box.innerHTML=`<div class="inline-drawer-toggle inline-drawer-header">
-      <b>小兔独立备份</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+      <b>小兔独立备份 · 2.3.0</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
     </div>
     <div class="inline-drawer-content">
       <label class="checkbox_label"><input type="checkbox" id="rabbit-check-enable">启用小兔备份与核对</label>
@@ -162,16 +162,39 @@
   function target(s){
     return {key:s.key,avatar:s.av,file:s.file,headers:s.c.getRequestHeaders()};
   }
-  async function request(t,data){
-    const ctl=new w.AbortController(),timeout=w.setTimeout(()=>ctl.abort(),20000);
-    try{
+  // abort 只通知传输层。独立计时同时覆盖请求和读取响应，迟到的结果不再更新界面或版本号。
+  async function request(t,data,ctl=new w.AbortController()){
+    const opening=data.action==='open',original=data.slot==='original';
+    const limit=opening?6000:original?8500:20000;
+    let timerId,fastTimer;
+    const deadline=new Promise((_,reject)=>{
+      const expire=()=>{
+        reject(Error('请求超时'));
+        ctl.abort();
+      };
+      timerId=w.setTimeout(expire,limit);
+      if(opening)t.expedite=()=>{
+        if(!fastTimer)fastTimer=w.setTimeout(expire,900);
+      };
+    });
+    async function send(){
       const r=await w.fetch(endpoint,{method:'POST',mode:'same-origin',redirect:'error',cache:'no-store',
         headers:t.headers,signal:ctl.signal,body:JSON.stringify({avatar:t.avatar,file:t.file,...data})});
       if(!r.ok)throw Error(({404:data.action==='read'?'没有这份存档':'未连接小兔存储，请检查服务端插件并重启酒馆',413:'文件超过容量限制',422:'聊天数据不完整',507:'手机空间不足'})[r.status]||'HTTP '+r.status);
       const j=await r.json();
       if(data.action==='read'?typeof j?.result!=='string':!['empty','saved','aligned','conflict','pending'].includes(j?.status))throw Error('响应异常');
       return j;
-    }finally{w.clearTimeout(timeout)}
+    }
+    try{return await Promise.race([send(),deadline])}
+    finally{
+      w.clearTimeout(timerId);w.clearTimeout(fastTimer);
+      if(opening)t.expedite=null;
+    }
+  }
+  function historyStatus(data){
+    const supported=data.versions===3;
+    $('#history').textContent=supported?'三版轮换已开启 · 正文变化时更新':'存储组件为旧版 · 升级后可用三版轮换';
+    $('#slot option[value="older"]').disabled=!supported;
   }
   function note(t,msg,bad=false){
     if(dead||active!==t)return;
@@ -190,31 +213,60 @@
   }
   function ensure(s){
     if(!s){active=null;return}
-    if(active?.key===s.key)return active;
+    if(active?.key===s.key){
+      if(active.waiting&&s.c.chat.length&&!busy()){
+        active.waiting=false;
+        void inspectBackup(active,s.c);
+      }
+      return active;
+    }
     const t=active={...target(s),expected:null,blocked:false,engaged:false,working:false,
       ready:false,queued:null,priorRaw:null};
     $('#slot').value='latest';
+    $('#history').textContent='';
+    $('#slot option[value="older"]').disabled=true;
     $('#where').textContent='rabbit-check/'+t.avatar.slice(0,-4)+'/'+t.file;
-    note(t,'正在查看已有备份…');
-    if(!s.c.chat.length){t.ready=true;note(t,'等待第一条消息');return t}
-    try{
-      const raw=serial(s.c);
-      request(t,{action:'open',raw}).then(r=>{
-        t.expected=r.rev;
-        t.blocked=r.status==='conflict';
-        if(t.blocked)note(t,'已有 '+r.count+' 条的备份与页面不同，已保护原副本。请先取回核对。',true);
-        else note(t,r.status==='empty'?'聊天变动后会自动备份':'已有独立备份 · '+r.count+' 条');
-      }).catch(e=>note(t,'查看备份失败 · '+e.message+'。请先下载页面。',true))
-        .finally(()=>{t.ready=true;void drain(t);if(!dead&&t===active&&verified)renderVerdict()});
-    }catch{t.ready=true;note(t,'页面无法读取，请先复制最新楼层。',true)}
+    t.waiting=!s.c.chat.length||busy();
+    if(t.waiting)note(t,busy()?'生成结束后检查独立备份':'等待第一条消息');
+    else void inspectBackup(t,s.c);
     return t;
+  }
+  async function inspectBackup(t,c){
+    try{
+      note(t,'正在查看已有备份…');
+      // 在异步检查前固定所属角色、聊天和内容。检查期间若有新消息，优先使用队列中的新快照。
+      const raw=serial(c),count=c.chat.length;
+      const r=await request(t,{action:'open',raw});
+      if(!dead&&active===t)historyStatus(r);
+      if(!['empty','aligned','conflict'].includes(r.status))throw Error('检查结果异常');
+      if(r.status==='empty'){
+        if(r.rev!==null||r.count!==0)throw Error('空备份状态异常');
+        if(!t.queued&&enabled&&!dead&&active===t&&chat()?.key===t.key){
+          t.queued={raw,count,adopt:false,first:true};
+        }
+        return;
+      }
+      t.expected=r.rev;
+      t.blocked=r.status==='conflict';
+      if(t.blocked)note(t,'已有 '+r.count+' 条的备份与页面不同，已保护原副本。请先取回核对。',true);
+      else note(t,'已有独立备份 · '+r.count+' 条');
+    }catch(e){
+      // 未获取版本时只接受首次创建或相同内容。已有不同副本时，由存储端写到待核对。
+      t.expected=null;
+      if(!t.queued)note(t,'查看备份失败 · '+e.message+'。请下载页面，再点「立即备份」。',true);
+    }finally{
+      t.ready=true;
+      if(t.queued)void drain(t);
+      else if(!dead&&t===active&&verified)renderVerdict();
+    }
   }
   async function drain(t){
     if(!enabled||!t.ready||t.working||!t.queued)return;
     const job=t.queued;t.queued=null;t.working=true;t.inflight=job.raw;
-    note(t,'正在写入 '+job.count+' 条…');
+    note(t,(job.first?'正在创建首份备份 · ':'正在写入 ')+job.count+' 条…');
     try{
       const r=await request(t,{action:job.adopt?'adopt':'write',raw:job.raw,expected:t.expected,blocked:t.blocked});
+      if(!dead&&active===t)historyStatus(r);
       t.expected=r.rev;
       t.blocked=r.status==='pending';
       if(t.blocked){
@@ -271,8 +323,11 @@
       const answer=await request(t,{action:'read',slot});
       if(dead||active!==t)return;
       download(answer.result,t.file);
-      $('#receipt').textContent='已请求下载 '+(answer.result.trim().split('\n').length-1)+' 条。请到下载目录确认，再到原角色下导入为新聊天。';
-    }catch(e){if(active===t)$('#receipt').textContent='取回失败 · '+e.message}
+      $('#receipt').textContent='已请求下载「'+$('#slot option[value="'+slot+'"]').textContent+'」'+(answer.result.trim().split('\n').length-1)+' 条。请到下载目录确认，再到原角色下导入为新聊天。';
+    }catch(e){
+      if(active===t)$('#receipt').textContent=e.message==='没有这份存档'&&['previous','older'].includes(slot)
+        ?'还没有这一版，正文变化后会自动保留历史。':'取回失败 · '+e.message;
+    }
   };
   $('#adopt').onclick=()=>{
     const s=chat(),t=active;
@@ -283,7 +338,15 @@
   };
   $('#saveNow').onclick=()=>{
     const s=chat();
+    if(s&&active?.waiting&&s.key===active.key)ensure(s);
     if(!s?.c.chat.length||busy()||s.key!==active?.key){$('#receipt').textContent='请在生成结束后再试。';return}
+    $('#receipt').textContent='';
+    if(!active.ready){
+      note(active,'已收到备份请求，正在确认旧副本…');
+      active.expedite?.();
+    }else if(active.working){
+      note(active,'正在写入，请等本次备份完成…');
+    }
     active.priorRaw=null;capture(s);
   };
 
@@ -297,6 +360,9 @@
     }
     ensure(s);
     if(!s)return;
+    if(!s.c.chat.length){
+      status('wait','等待聊天内容','有消息后会自动检查并创建首份备份。');return;
+    }
     if(busy()){
       status('wait','生成中 · 未核对','生成结束后自动核对。请先别退出。');return;
     }
@@ -328,29 +394,25 @@
     const s=chat();if(!s||s.key!==k||busy())return queue();
     if(!second)supplement();
     const ctl=ctrl=new w.AbortController();
-    const timeout=setTimeout(()=>ctl.abort(),8500);
     let reason='',title='未能核对';
     try{
       status('wait','核对中 · 先别退','正在读取酒馆当前存档。','checking');
-      const r=await w.fetch(endpoint,{method:'POST',mode:'same-origin',cache:'no-store',redirect:'error',
-        headers:s.c.getRequestHeaders(),signal:ctl.signal,body:JSON.stringify({action:'read',slot:'original',avatar:s.av,file:s.file})});
-      if(!r.ok)reason='读取存档返回 HTTP '+r.status+'。';
-      else {
-        const data=await r.json();if(dead||v!==rev)return;
-        const active=chat();
-        if(!active||active.key!==k||busy())return queue();
-        if(typeof data?.result!=='string')throw Error();
-        reason=compare(data.result,active.c);
-        if(!reason){
-          const time=new Date().toTimeString().slice(0,8);
-          verified=time+' 核对时，页面与酒馆存档的发言人、条数和当前正文一致。';
-          renderVerdict();
-          return;
-        }
-        title='正文或校验有差异';
+      const data=await request(target(s),{action:'read',slot:'original'},ctl);
+      if(dead||v!==rev)return;
+      const active=chat();
+      if(!active||active.key!==k||busy())return queue();
+      if(typeof data?.result!=='string')throw Error();
+      historyStatus(data);
+      reason=compare(data.result,active.c);
+      if(!reason){
+        const time=new Date().toTimeString().slice(0,8);
+        verified=time+' 核对时，页面与酒馆存档的发言人、条数和当前正文一致。';
+        renderVerdict();
+        return;
       }
-    }catch{reason=ctl.signal.aborted?'读取超时。':'存档读取或解析失败。'}
-    finally{clearTimeout(timeout);if(ctrl===ctl)ctrl=null}
+      title='正文或校验有差异';
+    }catch(e){reason='读取原存档失败 · '+e.message+'。'}
+    finally{if(ctrl===ctl)ctrl=null}
     if(dead||rev!==v)return;
     if(!second){
       status('wait','未确认 · 先别退',reason+'稍后自动再查一次。可先点「下载页面」。');
