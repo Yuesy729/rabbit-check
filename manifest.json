@@ -4,7 +4,7 @@
   "requires": [],
   "optional": [],
   "js": "index.js",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "author": "rabbit-check",
   "auto_update": false,
   "minimum_client_version": "1.19.1"

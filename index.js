@@ -1,4 +1,4 @@
-/* 小兔独立备份 2.3.0 · 仅使用当前酒馆的同源接口；只向独立备份目录写入。 */
+/* 小兔独立备份 2.4.0 · 仅使用当前酒馆的同源接口；只向独立备份目录写入。 */
 (() => {
   'use strict';
   const w=window.parent,d=w.document,key=Symbol.for('rabbit.chat.verify.v1');
@@ -9,7 +9,7 @@
   const root=el.attachShadow({mode:'open'});
   root.innerHTML=`<style>
     *{box-sizing:border-box}
-    section{--ink:#294c42;--edge:#cee3da;--accent:#33745e;--paper:#f8fcf8;--tint:#e7f4ec;color:var(--ink);background:var(--paper);border:1px solid var(--edge);border-radius:21px;box-shadow:0 5px 22px #203f3624,0 1px 4px #203f3610;font:14px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:auto;max-height:72vh;max-width:100%;width:min(288px,calc(100vw - 16px));color-scheme:light}
+    section{--ink:#294c42;--edge:#cee3da;--accent:#33745e;--paper:#f8fcf8;--tint:#e7f4ec;color:var(--ink);background:var(--paper);border:1px solid var(--edge);border-radius:21px;box-shadow:0 5px 22px #203f3624,0 1px 4px #203f3610;font:14px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:auto;max-height:72vh;max-width:100%;width:min(310px,calc(100vw - 16px));color-scheme:light}
     section[data-tone="warn"]{--ink:#71392f;--paper:#fffbf6;--edge:#eed5c8;--accent:#b74b46;--tint:#fbece5}
     button{appearance:none;color:inherit;background:transparent;font:inherit;border:0;cursor:pointer;touch-action:manipulation;border-radius:12px;min-height:40px;padding:6px 10px;-webkit-tap-highlight-color:transparent}
     button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -32,22 +32,31 @@
     .dots circle:nth-child(4){animation-delay:.3s}
     @keyframes blink{0%,65%,100%{opacity:1}30%{opacity:.26}}
     @media(prefers-reduced-motion:reduce){.dots circle{animation:none}}
-    main{padding:0 12px 13px}
-    #msg{white-space:pre-line;background:var(--tint);border-radius:12px;padding:9px 11px;font-size:13px;overflow-wrap:anywhere}
-    aside{display:flex;gap:8px;margin:11px 0 9px}
-    aside button{flex:1;background:white;border:1px solid var(--edge);font-weight:600;white-space:nowrap;padding:7px 4px}
-    #copy{background:var(--accent);border-color:transparent;color:white}
-    small{font-size:12px;display:block;opacity:.86}
-    #receipt:not(:empty){margin-top:7px;font-size:12px;font-weight:600}
-    #auto{font-size:13px;color:var(--accent);font-weight:650;margin:10px 0 3px}
+    #badge{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;position:sticky;top:0;background:var(--paper);z-index:1}
+    #badge:active{cursor:grabbing}
+    .fold #badge{background:transparent}
+    section{overscroll-behavior:contain;max-height:min(82vh,var(--available,82vh))}
+    main{padding:0 14px 12px}
+    .part{border-top:1px solid var(--edge);padding:10px 0}
+    .line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+    .line strong{font-size:14px}
+    small,#where,#receipt,#pageReceipt,#turn{display:block;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+    small,#where{color:var(--ink);opacity:.88}
+    #msg{white-space:pre-line;font-size:12px;overflow-wrap:anywhere}
+    #again{min-height:34px;font-size:13px;color:var(--accent);background:var(--tint);font-weight:650;padding:5px 10px}
+    aside{display:flex;gap:8px;margin:8px 0 5px}
+    aside button,#take,#adopt{flex:1;background:white;border:1px solid var(--edge);font-weight:600;font-size:13px;padding:7px 4px}
+    #saveNow,#take{background:var(--accent);border-color:transparent;color:white}
+    #take,#adopt{width:100%;margin:7px 0 0}
+    #adopt{background:var(--tint)}
+    #auto{font-size:13px;color:var(--accent);font-weight:650;margin:3px 0}
+    #turn:not(:empty),#pageReceipt:not(:empty),#receipt:not(:empty){margin-top:6px;padding:7px 9px;background:var(--tint);border-radius:9px}
     #auto.bad{color:#ad413b}
-    #where{font-size:11px;line-height:1.5;overflow-wrap:anywhere;opacity:.85;user-select:text}
-    #slot{border:1px solid var(--edge);background:#fff;border-radius:11px;min-width:0;flex:1;padding:5px;color:inherit;font:inherit}
-    #adopt{width:100%;background:var(--tint);margin:0 0 8px;font-size:12px}
-    #take{flex:0 0 38%}
-    #copy{color:inherit;background:#fff;border-color:var(--edge)}
-    #saveNow{color:#fff;background:var(--accent);border-color:transparent}
-    aside button{font-size:13px}
+    #slot{display:block;box-sizing:border-box;width:100%;background:#fff;color:inherit;font:inherit;min-height:40px;border:1px solid var(--edge);border-radius:10px;padding:6px 8px;margin:7px 0 5px}
+    #version{font-size:12px;font-weight:650;color:var(--accent);margin-top:4px}
+    details{font-size:12px}
+    summary{cursor:pointer;color:var(--accent);padding:4px 0}
+    #where{user-select:text;margin:4px 0}
     [hidden]{display:none!important}
   </style><section class="fold" data-state="no"><button type="button" id="badge" aria-expanded="false" aria-controls="details">
   <span id="label"></span><svg class="close" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10 5-5 5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>
@@ -80,12 +89,29 @@
       <g class="dots" fill="#326e5e" stroke="none"><path d="M7 2h10a8 8 0 0 1 0 16h-6l-6 4 1-4A8 8 0 0 1 7 2Z" fill="#f0fff8" stroke="#588e7c" stroke-width="1.6"/><circle cx="6" cy="10" r="1.7"/><circle cx="12" cy="10" r="1.7"/><circle cx="18" cy="10" r="1.7"/></g>
     </svg>
   </span></button><main id="details">
-  <div id="msg" role="status"></div><div id="auto" role="status"></div><small id="history"></small><div id="where"></div>
-  <aside><button id="saveNow" type="button">立即备份</button><button type="button" id="copy">下载页面</button><button type="button" id="again">重新核对</button></aside>
-  <aside><select id="slot" aria-label="要取回的独立备份"><option value="latest">最新备份</option><option value="previous">上一版</option><option value="older">上上版</option><option value="protected">替换前</option><option value="pending">待核对</option></select><button type="button" id="take">下载备份</button></aside>
-  <button type="button" id="adopt" hidden>确认用当前页面更新独立备份</button>
-  <small>「下载页面」取当前内容，「下载备份」取已写入的副本。可在原角色下导入成新聊天。绿勾只表示正文核对通过。</small>
-  <div id="receipt" role="status"></div></main></section>`;
+  <div class="part">
+    <div class="line"><strong>页面与酒馆原存档</strong><button id="again" type="button">重新核对</button></div>
+    <div id="msg" role="status"></div>
+    <small>只检查两边正文是否一致，不下载文件。</small>
+  </div>
+  <div class="part">
+    <div class="line"><strong>当前页面</strong><small id="history"></small></div>
+    <div id="auto" role="status"></div><div id="turn" role="status"></div>
+    <aside><button id="saveNow" type="button">立即备份</button><button type="button" id="copy">下载页面</button></aside>
+    <div id="pageReceipt" role="status"></div>
+    <small>备份到小兔，或把页面下载到本机。<br>两个按钮都取当前聊天，和下方选择无关。</small>
+    <button type="button" id="adopt" hidden>确认用当前页面更新独立备份</button>
+  </div>
+  <div class="part">
+    <label for="slot"><strong>选择要下载的小兔备份</strong></label>
+    <select id="slot"><option value="latest">最新备份</option><option value="previous">上一版</option><option value="older">上上版</option><option value="protected">替换前</option><option value="pending">待核对</option></select>
+    <small id="why"></small><div id="version" role="status"></div>
+    <button type="button" id="take">下载最新备份</button>
+    <div id="receipt" role="status"></div>
+  </div>
+  <details><summary>备份位置与恢复方法</summary>
+    <div id="where"></div><small>下载后，在原角色下导入为新聊天。先确认剧情完整，再处理旧聊天。<br>按住小兔拖动，轻点收起或展开。</small>
+  </details></main></section>`;
   const $=s=>root.querySelector(s),panel=$('section'),badge=$('#badge');
   const get=()=>{try{return w.SillyTavern?.getContext?.()}catch{return null}};
   let rev=0,timer,boot,ctrl,observer,dead=false,prior='',expanded=false,alerted=false;
@@ -96,7 +122,7 @@
     box.id='rabbit-check-settings';
     box.className='inline-drawer';
     box.innerHTML=`<div class="inline-drawer-toggle inline-drawer-header">
-      <b>小兔独立备份 · 2.3.0</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+      <b>小兔独立备份 · 2.4.0</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
     </div>
     <div class="inline-drawer-content">
       <label class="checkbox_label"><input type="checkbox" id="rabbit-check-enable">启用小兔备份与核对</label>
@@ -108,7 +134,7 @@
     const options=c.extensionSettings.rabbitCheck??={};
     enabled=toggle.checked=options.enabled!==false;
     function update(){
-      summary.textContent=enabled?'已开启 · 聊天变动时自动备份':'已关闭 · 暂停自动备份和核对';
+      summary.textContent=enabled?'已开启 · 每轮回复后备份，按住小兔可拖动':'已关闭 · 暂停自动备份和核对';
       show.disabled=!enabled;
     }
     toggle.onchange=()=>{
@@ -139,13 +165,74 @@
   }
   function fold(open){
     expanded=open;panel.classList.toggle('fold',!open);badge.setAttribute('aria-expanded',String(open));
+    panel.scrollTop=0;
+    position();
+    if(open)preview();
+    else resetPreview();
   }
-  badge.onclick=()=>fold(!expanded);
+  const posKey='rabbit-check.position.v1';
+  let point=null,drag=null,ignoreClick=false;
+  try{
+    const saved=JSON.parse(w.localStorage.getItem(posKey));
+    if(Number.isFinite(saved?.x)&&Number.isFinite(saved?.y))point=saved;
+  }catch{}
+  function position(){
+    if(dead||!el.isConnected)return;
+    const v=w.visualViewport, width=v?.width||w.innerWidth,height=v?.height||w.innerHeight;
+    const clamp=(x,max)=>Math.max(8,Math.min(x,max-8));
+    const left=v?.offsetLeft||0,top=v?.offsetTop||0;
+    panel.style.setProperty('--available',Math.max(60,height-16)+'px');
+    panel.style.maxWidth=Math.max(50,width-16)+'px';
+    const pw=panel.offsetWidth,ph=panel.offsetHeight;
+    // 记住收起时的小兔锚点，展开只临时平移面板，不改动它。
+    const x=(point?.x??1)*(width-50),y=(point?.y??.14)*(height-50);
+    el.style.setProperty('right','auto','important');
+    el.style.setProperty('left',(left+clamp(x-(pw-50)+(expanded?7:0),width-pw))+'px','important');
+    el.style.setProperty('top',(top+clamp(y-(expanded?7:0),height-ph))+'px','important');
+  }
+  badge.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    ignoreClick=false;
+    const box=badge.querySelector('.avatar').getBoundingClientRect();
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:box.left,top:box.top,moved:false};
+    badge.setPointerCapture(e.pointerId);
+  };
+  badge.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<7)return;
+    drag.moved=ignoreClick=true;
+    const v=w.visualViewport;
+    const ratio=(n,size)=>Math.max(0,Math.min(1,n/Math.max(1,size-50)));
+    point={x:ratio(drag.left+dx-(v?.offsetLeft||0),v?.width||w.innerWidth),
+           y:ratio(drag.top+dy-(v?.offsetTop||0),v?.height||w.innerHeight)};
+    position();
+  };
+  badge.onpointerup=badge.onpointercancel=badge.onlostpointercapture=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    if(drag.moved)try{w.localStorage.setItem(posKey,JSON.stringify(point))}catch{}
+    drag=null;
+  };
+  badge.onclick=e=>{
+    if(ignoreClick&&e.detail){ignoreClick=false;return}
+    fold(!expanded);
+  };
+  const resize=new w.ResizeObserver(position);
+  resize.observe(panel);
+  const viewport=w.visualViewport;
+  w.addEventListener('resize',position);
+  viewport?.addEventListener('resize',position);
+  viewport?.addEventListener('scroll',position);
+  clear.push(()=>{
+    resize.disconnect();w.removeEventListener('resize',position);
+    viewport?.removeEventListener('resize',position);
+    viewport?.removeEventListener('scroll',position);
+  });
   function status(tone,title,msg,state="no"){
     panel.dataset.tone=tone;panel.dataset.state=state;
     $('#label').textContent=title;
     badge.setAttribute('aria-label','小兔独立备份，'+title);
-    badge.title=title;
+    badge.title=title+' · 拖动小兔调整位置';
     $('#msg').textContent=msg;
     if(tone==='warn'&&!alerted){fold(true);alerted=true}
     if(tone==='ok')alerted=false;
@@ -191,9 +278,58 @@
       if(opening)t.expedite=null;
     }
   }
+  const choices={
+    latest:['最新备份','小兔最近保存的版本。找回丢失的楼层时，先看这份。'],
+    previous:['上一版','日常对话中，比最新备份少一问一答。'],
+    older:['上上版','再往前一份。三版轮换时，最早的这一份会被覆盖。'],
+    protected:['替换前','删楼后条数减少或确认替换前的旧备份。单独留一份，下次触发时更新。'],
+    pending:['待核对','发生冲突后另存的页面内容。单独留一份，不覆盖最新备份。']
+  };
+  let reading=null;
+  function resetPreview(){
+    reading?.abort();reading=null;
+    $('#version').textContent='';
+  }
+  function describe(){
+    const [name,why]=choices[$('#slot').value];
+    $('#why').textContent=why;
+    $('#take').textContent='下载「'+name+'」';
+  }
+  function info(raw){
+    const text=raw.trimEnd();
+    let count=0;
+    for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))count++;
+    let time='';
+    try{
+      const last=JSON.parse(text.slice(text.lastIndexOf('\n')+1));
+      const date=new Date(last.send_date);
+      if(last.send_date&&Number.isFinite(date.getTime()))time=date.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+    }catch{}
+    return {count,time};
+  }
+  async function preview(){
+    resetPreview();describe();
+    const t=active,slot=$('#slot').value;
+    if(!expanded||!t||dead)return;
+    if(!t.ready||t.working||t.queued){
+      $('#version').textContent='等待备份检查完成…';return;
+    }
+    const controller=reading=new w.AbortController();
+    $('#version').textContent='正在读取版本信息…';
+    try{
+      const answer=await request(t,{action:'read',slot},controller);
+      if(reading!==controller||t!==active||dead)return;
+      const {count,time}=info(answer.result);
+      $('#version').textContent=count+' 条'+(time?' · 末条消息 '+time:'');
+    }catch(e){
+      if(reading!==controller||t!==active||dead)return;
+      $('#version').textContent=e.message==='没有这份存档'?'这段聊天还没有这一版。':'暂时无法预览，可尝试下载。';
+    }finally{if(reading===controller)reading=null}
+  }
+  $('#slot').onchange=()=>{$('#receipt').textContent='';preview()};
   function historyStatus(data){
     const supported=data.versions===3;
-    $('#history').textContent=supported?'三版轮换已开启 · 正文变化时更新':'存储组件为旧版 · 升级后可用三版轮换';
+    $('#history').textContent=supported?'一问一答 · 三版轮换':'旧存储 · 请升级';
     $('#slot option[value="older"]').disabled=!supported;
   }
   function note(t,msg,bad=false){
@@ -223,7 +359,9 @@
     const t=active={...target(s),expected:null,blocked:false,engaged:false,working:false,
       ready:false,queued:null,priorRaw:null};
     $('#slot').value='latest';
-    $('#history').textContent='';
+    $('#history').textContent='每轮对话自动备份';
+    $('#auto').textContent='';$('#turn').textContent='';
+    $('#adopt').hidden=true;describe();
     $('#slot option[value="older"]').disabled=true;
     $('#where').textContent='rabbit-check/'+t.avatar.slice(0,-4)+'/'+t.file;
     t.waiting=!s.c.chat.length||busy();
@@ -236,14 +374,22 @@
       note(t,'正在查看已有备份…');
       // 在异步检查前固定所属角色、聊天和内容。检查期间若有新消息，优先使用队列中的新快照。
       const raw=serial(c),count=c.chat.length;
-      const r=await request(t,{action:'open',raw});
+      const canStart=complete(c.chat);
+      // 重进时若仅多了尚未回复的用户消息，核对已完成的前缀。只读，绝不把截短的数据写入备份。
+      let end=count;
+      while(end>0&&!complete(c.chat,end))end--;
+      let r=await request(t,{action:'open',raw});
+      if(r.status==='conflict'&&end>0&&end<count&&r.count===end){
+        const check=await request(t,{action:'open',raw:raw.split('\n',end+1).join('\n')});
+        if(check.status==='aligned'&&check.rev===r.rev)r=check;
+      }
       if(!dead&&active===t)historyStatus(r);
       if(!['empty','aligned','conflict'].includes(r.status))throw Error('检查结果异常');
       if(r.status==='empty'){
         if(r.rev!==null||r.count!==0)throw Error('空备份状态异常');
-        if(!t.queued&&enabled&&!dead&&active===t&&chat()?.key===t.key){
+        if(!t.queued&&canStart&&enabled&&!dead&&active===t&&chat()?.key===t.key){
           t.queued={raw,count,adopt:false,first:true};
-        }
+        }else if(!t.queued&&!canStart)note(t,'等 AI 回复后创建首份备份');
         return;
       }
       t.expected=r.rev;
@@ -256,6 +402,7 @@
       if(!t.queued)note(t,'查看备份失败 · '+e.message+'。请下载页面，再点「立即备份」。',true);
     }finally{
       t.ready=true;
+      if(active===t&&expanded&&!t.queued)preview();
       if(t.queued)void drain(t);
       else if(!dead&&t===active&&verified)renderVerdict();
     }
@@ -263,6 +410,7 @@
   async function drain(t){
     if(!enabled||!t.ready||t.working||!t.queued)return;
     const job=t.queued;t.queued=null;t.working=true;t.inflight=job.raw;
+    if(t===active&&expanded){resetPreview();$('#version').textContent='正在更新备份…'}
     note(t,(job.first?'正在创建首份备份 · ':'正在写入 ')+job.count+' 条…');
     try{
       const r=await request(t,{action:job.adopt?'adopt':'write',raw:job.raw,expected:t.expected,blocked:t.blocked});
@@ -281,12 +429,23 @@
       note(t,'备份未确认 · '+e.message+'。请先下载页面。',true);
     }finally{
       t.working=false;t.inflight=null;
+      if(active===t&&expanded&&!t.queued)preview();
       if(t.queued)void drain(t);else if(!dead&&t===active&&verified)renderVerdict();
     }
   }
-  function capture(s,adopt=false){
+  // 统一拦住发言、生成占位、切后台和核对补存等路径，手动保存和冲突确认除外。
+  function complete(rows,end=rows.length){
+    const last=rows[end-1];
+    return !!last&&!last.is_user&&!['','...','…'].includes(last.mes?.trim()??'');
+  }
+  function turnStatus(s){
+    $('#turn').textContent=!s.c.chat.length?'':busy()?'AI 生成中，结束后再备份。':
+      !complete(s.c.chat)?'等 AI 回复后再自动备份。想保留当前内容，可先下载页面。':'';
+  }
+  function capture(s,adopt=false,manual=false){
     if(!s||!s.c.chat.length||s.key!==active?.key)return;
     const t=active;t.engaged=true;
+    if(!adopt&&!manual&&(busy()||!complete(s.c.chat)))return;
     try{
       const raw=serial(s.c);
       if(!adopt&&(t.queued?raw===t.queued.raw:t.working?raw===t.inflight:raw===t.priorRaw))return;
@@ -299,8 +458,7 @@
     const s=chat();
     if(!s||active?.key!==s.key)return;
     if(type==='first_message'||type==='quiet'||type==='impersonate')return;
-    if(name==='MESSAGE_RECEIVED'&&busy()&&['','...','…'].includes(s.c.chat.at(-1)?.mes?.trim()))return;
-    if(busy()&&!['MESSAGE_RECEIVED','MESSAGE_SENT','MESSAGE_DELETED'].includes(name)){
+    if(name==='MESSAGE_SENT'||busy()){
       active.engaged=true;return;
     }
     capture(s);
@@ -317,37 +475,42 @@
     w.setTimeout(()=>w.URL.revokeObjectURL(u),60000);
   }
   $('#take').onclick=async()=>{
-    const t=active,slot=$('#slot').value;
-    if(!t||t.key!==chat()?.key)return;
+    const t=active,slot=$('#slot').value,label=choices[slot][0];
+    if(!t||t.key!==chat()?.key||t.downloading)return;
+    t.downloading=true;
+    $('#receipt').textContent='正在取回「'+label+'」…';
     try{
       const answer=await request(t,{action:'read',slot});
-      if(dead||active!==t)return;
-      download(answer.result,t.file);
-      $('#receipt').textContent='已请求下载「'+$('#slot option[value="'+slot+'"]').textContent+'」'+(answer.result.trim().split('\n').length-1)+' 条。请到下载目录确认，再到原角色下导入为新聊天。';
+      if(dead||active!==t||t.key!==chat()?.key)return;
+      const {count}=info(answer.result);
+      const title=Array.from(t.file.slice(0,-6)).slice(0,45).join('');
+      download(answer.result,label+'-'+count+'条-'+title+'.jsonl');
+      $('#receipt').textContent='已请求下载「'+label+'」'+count+' 条，请在下载目录确认。';
     }catch(e){
-      if(active===t)$('#receipt').textContent=e.message==='没有这份存档'&&['previous','older'].includes(slot)
-        ?'还没有这一版，正文变化后会自动保留历史。':'取回失败 · '+e.message;
-    }
+      if(active===t)$('#receipt').textContent=e.message==='没有这份存档'
+        ?'还没有「'+label+'」，未下载。':'取回失败 · '+e.message;
+    }finally{t.downloading=false}
   };
   $('#adopt').onclick=()=>{
     const s=chat(),t=active;
     if(!t||s?.key!==t.key||!t.blocked||busy()||t.working||t.queued||!t.ready){
-      $('#receipt').textContent='请等生成和备份结束再操作。';return;
+      $('#pageReceipt').textContent='请等生成和备份结束再操作。';return;
     }
     if(w.confirm('确认用当前页面的 '+s.c.chat.length+' 条作为今后的独立备份？旧副本会放进「替换前」，已有的「替换前」会被替换。酒馆原存档不会改动。'))capture(s,true);
   };
   $('#saveNow').onclick=()=>{
     const s=chat();
     if(s&&active?.waiting&&s.key===active.key)ensure(s);
-    if(!s?.c.chat.length||busy()||s.key!==active?.key){$('#receipt').textContent='请在生成结束后再试。';return}
-    $('#receipt').textContent='';
+    if(!s?.c.chat.length||busy()||s.key!==active?.key){$('#pageReceipt').textContent='请在生成结束后再试。';return}
+    $('#pageReceipt').textContent='';
+    if(!complete(s.c.chat)&&!w.confirm('这一轮还没有 AI 回复。现在保存会单独占用一版，仍要备份吗？'))return;
     if(!active.ready){
       note(active,'已收到备份请求，正在确认旧副本…');
       active.expedite?.();
     }else if(active.working){
       note(active,'正在写入，请等本次备份完成…');
     }
-    active.priorRaw=null;capture(s);
+    active.priorRaw=null;capture(s,false,true);
   };
 
   function queue(delay=3200,manual=false){
@@ -356,10 +519,11 @@
     const s=chat();
     el.style.setProperty('display',s?'block':'none','important');
     if(prior!==s?.key){
-      prior=s?.key;fold(false);alerted=false;$('#receipt').textContent='';
+      prior=s?.key;fold(false);alerted=false;$('#receipt').textContent='';$('#pageReceipt').textContent='';
     }
     ensure(s);
     if(!s)return;
+    turnStatus(s);
     if(!s.c.chat.length){
       status('wait','等待聊天内容','有消息后会自动检查并创建首份备份。');return;
     }
@@ -406,7 +570,7 @@
       reason=compare(data.result,active.c);
       if(!reason){
         const time=new Date().toTimeString().slice(0,8);
-        verified=time+' 核对时，页面与酒馆存档的发言人、条数和当前正文一致。';
+        verified=time+' 核对通过，发言人、条数、正文一致。';
         renderVerdict();
         return;
       }
@@ -422,16 +586,16 @@
   }
   $('#again').onclick=()=>queue(0,true);
   $('#copy').onclick=()=>{
-    const s=chat(),receipt=$('#receipt');
+    const s=chat(),receipt=$('#pageReceipt');
     if(!s||s.key!==prior){receipt.textContent='当前聊天已变化，请重新核对。';return}
     if(!s.c.chat.length){receipt.textContent='页面没有消息，勿覆盖原存档。';return}
     try{
       download(serial(s.c),'页面副本-'+s.c.chat.length+'条-'+Date.now()+'.jsonl');
-      receipt.textContent='已请求下载 '+s.c.chat.length+' 条。请在下载目录确认文件。'+(busy()?'生成中可能只有部分正文，结束后请再备份。':'');
+      receipt.textContent='已请求下载页面副本 · '+s.c.chat.length+' 条。请在下载目录确认文件。'+(busy()?'生成中可能只有部分正文，结束后请再备份。':'');
     }catch{receipt.textContent='下载未启动，请复制新楼层到备忘录。'}
   };
   function dispose(){
-    dead=true;cancel();clearTimeout(boot);observer?.disconnect();el.remove();
+    dead=true;resetPreview();cancel();clearTimeout(boot);observer?.disconnect();el.remove();
     for(const off of clear)try{off()}catch{}
     w.removeEventListener('pagehide',hide);d.removeEventListener('visibilitychange',onHidden);
     if(w[key]===dispose)delete w[key];
