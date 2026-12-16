@@ -1,4 +1,4 @@
-/* 小兔独立备份 2.4.0 · 仅使用当前酒馆的同源接口；只向独立备份目录写入。 */
+/* 小兔独立备份 2.4.1 · 仅使用当前酒馆的同源接口；只向独立备份目录写入。 */
 (() => {
   'use strict';
   const w=window.parent,d=w.document,key=Symbol.for('rabbit.chat.verify.v1');
@@ -92,7 +92,7 @@
   <div class="part">
     <div class="line"><strong>页面与酒馆原存档</strong><button id="again" type="button">重新核对</button></div>
     <div id="msg" role="status"></div>
-    <small>只检查两边正文是否一致，不下载文件。</small>
+    <small>如有冲突，也会复查小兔最新备份。不会下载或替换文件。</small>
   </div>
   <div class="part">
     <div class="line"><strong>当前页面</strong><small id="history"></small></div>
@@ -122,7 +122,7 @@
     box.id='rabbit-check-settings';
     box.className='inline-drawer';
     box.innerHTML=`<div class="inline-drawer-toggle inline-drawer-header">
-      <b>小兔独立备份 · 2.4.0</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+      <b>小兔独立备份 · 2.4.1</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
     </div>
     <div class="inline-drawer-content">
       <label class="checkbox_label"><input type="checkbox" id="rabbit-check-enable">启用小兔备份与核对</label>
@@ -140,6 +140,7 @@
     toggle.onchange=()=>{
       options.enabled=enabled=toggle.checked;
       if(!enabled){
+        cancelReview(active);
         if(active)active.queued=null;
         active=null;prior='';fold(false);
       }
@@ -337,14 +338,14 @@
     t.problem=bad;
     $('#auto').textContent=msg;
     $('#auto').classList.toggle('bad',bad);
-    $('#adopt').hidden=!t.blocked;
+    $('#adopt').hidden=!t.blocked||!bad;
     if(bad&&!t.warned){fold(true);t.warned=true}
     if(!bad)t.warned=false;
     if(verified)renderVerdict();
   }
   function renderVerdict(){
     if(active?.problem)status('warn','请检查独立备份',verified,'no');
-    else if(active?.working||active?.queued||!active?.ready)status('wait','正在确认备份',verified,'checking');
+    else if(active?.blocked||active?.working||active?.queued||!active?.ready)status('wait','正在确认备份',verified,'checking');
     else status('ok','正文一致 · '+(chat()?.c.chat.length??0)+' 条',verified,'yes');
   }
   function ensure(s){
@@ -368,6 +369,49 @@
     if(t.waiting)note(t,busy()?'生成结束后检查独立备份':'等待第一条消息');
     else void inspectBackup(t,s.c);
     return t;
+  }
+  // 只读复查。酒馆原存档通过核对，仍不能证明页面与小兔的最新副本一致。
+  function aligned(r,count){
+    return r.status==='aligned'&&r.count===count&&typeof r.rev==='string'&&!!r.rev;
+  }
+  function resumeBackup(t,r,raw){
+    t.expected=r.rev;
+    t.blocked=false;
+    t.retryOpen=false;
+    t.priorRaw=raw;
+    note(t,'已复核 · 最新备份与页面正文一致 · '+r.count+' 条');
+  }
+  function cancelReview(t){
+    if(!t)return;
+    clearTimeout(t.reviewTimer);
+    t.review?.abort();
+    t.review=null;
+  }
+  function scheduleReview(t,delay=800){
+    if(!t||dead||active!==t||!t.ready||(!t.blocked&&!t.retryOpen)||t.working||t.queued||busy()||t.review)return;
+    clearTimeout(t.reviewTimer);
+    const version=rev;
+    t.reviewTimer=setTimeout(async()=>{
+      const current=()=>!dead&&enabled&&active===t&&version===rev&&!busy()&&!t.working&&!t.queued;
+      if(!current())return;
+      const s=chat();
+      if(s?.key!==t.key||!s.c.chat.length)return;
+      const ctl=t.review=new w.AbortController();
+      try{
+        const raw=serial(s.c),count=s.c.chat.length;
+        const r=await request(target(s),{action:'open',raw},ctl);
+        if(!current()||t.review!==ctl)return;
+        const now=chat();
+        if(now?.key!==t.key)return;
+        // 即使其他扩展静默修改了消息，也不能用过期的结果解除保护。
+        if(aligned(r,count)&&!compare(raw,now.c)){
+          resumeBackup(t,r,raw);
+          if(expanded)preview();
+        }else if(t.blocked)note(t,t.conflictMessage,true);
+      }catch(e){
+        if(current()&&t.review===ctl&&t.blocked)note(t,t.conflictMessage+' 复核失败 · '+e.message,true);
+      }finally{if(t.review===ctl)t.review=null}
+    },delay);
   }
   async function inspectBackup(t,c){
     try{
@@ -394,14 +438,19 @@
       }
       t.expected=r.rev;
       t.blocked=r.status==='conflict';
-      if(t.blocked)note(t,'已有 '+r.count+' 条的备份与页面不同，已保护原副本。请先取回核对。',true);
+      if(t.blocked){
+        t.conflictCount=r.count;
+        t.conflictMessage='已有 '+r.count+' 条的备份与页面不同，已保护原副本。请先取回核对。';
+        note(t,'等待聊天加载完成，再复核独立备份…');
+      }
       else note(t,'已有独立备份 · '+r.count+' 条');
     }catch(e){
       // 未获取版本时只接受首次创建或相同内容。已有不同副本时，由存储端写到待核对。
-      t.expected=null;
+      t.expected=null;t.retryOpen=true;
       if(!t.queued)note(t,'查看备份失败 · '+e.message+'。请下载页面，再点「立即备份」。',true);
     }finally{
       t.ready=true;
+      if(t.blocked)scheduleReview(t);
       if(active===t&&expanded&&!t.queued)preview();
       if(t.queued)void drain(t);
       else if(!dead&&t===active&&verified)renderVerdict();
@@ -409,17 +458,36 @@
   }
   async function drain(t){
     if(!enabled||!t.ready||t.working||!t.queued)return;
+    cancelReview(t);
     const job=t.queued;t.queued=null;t.working=true;t.inflight=job.raw;
     if(t===active&&expanded){resetPreview();$('#version').textContent='正在更新备份…'}
     note(t,(job.first?'正在创建首份备份 · ':'正在写入 ')+job.count+' 条…');
     try{
+      // 加载期间若消息已补齐，先按原文复查，避免把无关的附加字段写进待核对。
+      if(!job.adopt&&t.blocked&&job.count===t.conflictCount&&active===t&&!dead&&!busy()){
+        const probe=await request({...t},{action:'open',raw:job.raw}).catch(()=>null);
+        if(probe&&aligned(probe,job.count)){
+          const now=chat();
+          if(!dead&&active===t&&now?.key===t.key&&!busy()&&!compare(job.raw,now.c)){
+            resumeBackup(t,probe,job.raw);
+            return;
+          }
+        }
+      }
+      if(!enabled)return;
+      const wasBlocked=t.blocked;
       const r=await request(t,{action:job.adopt?'adopt':'write',raw:job.raw,expected:t.expected,blocked:t.blocked});
       if(!dead&&active===t)historyStatus(r);
       t.expected=r.rev;
+      t.retryOpen=false;
       t.blocked=r.status==='pending';
       if(t.blocked){
         t.priorRaw=job.raw;
-        note(t,'原备份 '+r.count+' 条已保护。页面 '+job.count+' 条另存于「待核对」。',true);
+        t.conflictCount=r.count;
+        t.conflictMessage='原备份 '+r.count+' 条已保护。页面 '+job.count+' 条另存于「待核对」。';
+        // 版本变化也可能只是附加字段更新。同条数时先复核，再决定是否提醒。
+        if(!wasBlocked&&r.count===job.count&&!busy())note(t,'页面已另存，正在复核最新备份…');
+        else note(t,t.conflictMessage,true);
       }else if(r.status==='saved'&&r.count===job.count){
         t.priorRaw=job.raw;
         note(t,'独立备份已写入 · '+r.count+' 条 · '+new Date().toTimeString().slice(0,8));
@@ -429,6 +497,7 @@
       note(t,'备份未确认 · '+e.message+'。请先下载页面。',true);
     }finally{
       t.working=false;t.inflight=null;
+      if(t.blocked&&job.count===t.conflictCount)scheduleReview(t,0);
       if(active===t&&expanded&&!t.queued)preview();
       if(t.queued)void drain(t);else if(!dead&&t===active&&verified)renderVerdict();
     }
@@ -515,7 +584,7 @@
 
   function queue(delay=3200,manual=false){
     if(dead)return;
-    cancel();verified=null;
+    cancelReview(active);cancel();verified=null;
     const s=chat();
     el.style.setProperty('display',s?'block':'none','important');
     if(prior!==s?.key){
@@ -531,6 +600,7 @@
       status('wait','生成中 · 未核对','生成结束后自动核对。请先别退出。');return;
     }
     status('wait','待核对 · 先别退','正在等待写入完成。需要离开时可以先下载页面副本。');
+    scheduleReview(active,manual?0:800);
     const v=rev;
     timer=setTimeout(()=>verify(v,s.key,manual?1:0),delay);
   }
@@ -556,7 +626,7 @@
   async function verify(v,k,second){
     if(dead||rev!==v)return;
     const s=chat();if(!s||s.key!==k||busy())return queue();
-    if(!second)supplement();
+    if(!second){supplement();scheduleReview(active,0)}
     const ctl=ctrl=new w.AbortController();
     let reason='',title='未能核对';
     try{
@@ -595,7 +665,7 @@
     }catch{receipt.textContent='下载未启动，请复制新楼层到备忘录。'}
   };
   function dispose(){
-    dead=true;resetPreview();cancel();clearTimeout(boot);observer?.disconnect();el.remove();
+    dead=true;cancelReview(active);resetPreview();cancel();clearTimeout(boot);observer?.disconnect();el.remove();
     for(const off of clear)try{off()}catch{}
     w.removeEventListener('pagehide',hide);d.removeEventListener('visibilitychange',onHidden);
     if(w[key]===dispose)delete w[key];
